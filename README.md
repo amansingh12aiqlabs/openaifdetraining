@@ -24,7 +24,7 @@ Use an authenticated GitHub connector, or Git plus the GitHub CLI, for publishin
 
 ## What gets produced
 
-- `newsletters/YYYY-MM-DD.md`: up to 12 clickable headlines, no authors or prose summaries, across Engineering, Languages, and AI. Default allocation: 3 / 4 / 5. Shorter issues are fine.
+- `newsletters/YYYY-MM-DD.md`: up to 12 clickable headlines, no authors or prose summaries. Requires 3 Engineering and at least 3 AI items; allows up to 4 Language updates and 5 AI items. A run with too few qualifying Engineering/AI items reports the shortage instead of producing an underfilled issue.
 - `reviews/YYYY-MM-DD.json`: evidence, source coverage, selection decisions, and the default-branch revision used for history. This is for the reviewer, not the email.
 - `backlog.json`: eligible overflow to reconsider next week, after checking freshness and duplication again.
 
@@ -35,6 +35,8 @@ Copy the **rendered** Markdown from GitHub into Outlook and check links and spac
 ## Source policy
 
 The [curated catalog](.agents/skills/tech-bytes/references/sources.json) includes engineering blogs, Java/Python/Rust/JavaScript sources, OpenAI and Anthropic engineering blogs and cookbooks, Hugging Face, SWE-bench, arXiv AI, and GitHub Trending. Only approved discovery pages may introduce repositories; their README may be read for grounding. Source approval does not make its claims independently verified: benchmarks keep their conditions, preprints are identified, and popularity is not inferred from stars alone.
+
+Engineering can draw from the **past six calendar months**, including architecture, system design, tradeoffs, distributed systems, reliability, and scale. Learning value matters more than being published this week. Every pick must still be absent from approved newsletters and rechecked for the current issue. Languages and AI use the weekly window, with up to 28 days for revalidated backlog items. Older Engineering reads retain their original dates in the evidence report.
 
 ## Verify the helper
 
