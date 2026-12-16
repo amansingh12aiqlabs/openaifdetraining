@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from calendar import monthrange
 from datetime import date, timedelta
 import html
 import json
@@ -10,6 +11,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit, unquote
 
 CAPS = {"engineering": 3, "languages": 4, "ai": 5}
+MINIMUMS = {"engineering": 3, "ai": 3}
 HEADINGS = {"engineering": "Engineering", "languages": "Languages", "ai": "AI"}
 TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 CATALOG = Path(__file__).resolve().parents[1] / "references" / "sources.json"
@@ -140,6 +142,13 @@ def escape_title(title: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()#!|])", r"\\\1", text)
 
 
+def engineering_cutoff(issue: date) -> date:
+    """Six calendar months before the issue, clamping to a valid month-end day."""
+    year, month_index = divmod(issue.year * 12 + issue.month - 1 - 6, 12)
+    month = month_index + 1
+    return date(year, month, min(issue.day, monthrange(year, month)[1]))
+
+
 def build(data: dict, catalog: dict, history: Path, issue: date, window: int = 7) -> dict[str, str]:
     if not 1 <= window <= 28:
         raise ValueError("Window must be between 1 and 28 days")
@@ -166,11 +175,14 @@ def build(data: dict, catalog: dict, history: Path, issue: date, window: int = 7
     counts = dict.fromkeys(CAPS, 0)
     languages = set()
     start = issue - timedelta(days=window - 1)
+    engineering_start = engineering_cutoff(issue)
     for item in sorted(candidates, key=lambda i: (-i["score"], i["url"])):
         reason = None
+        eligible_since = (engineering_start if item["section"] == "engineering"
+                          else issue - timedelta(days=27) if item["carried_over"] else start)
         if item["url"] in seen_urls or item["key"] in seen_keys:
             reason = "already approved or duplicate candidate"
-        elif date.fromisoformat(item["date"]) < (issue - timedelta(days=27) if item["carried_over"] else start):
+        elif date.fromisoformat(item["date"]) < eligible_since:
             reason = "outside freshness window"
         if reason:
             excluded.append({"url": item["url"], "key": item["key"], "reason": reason})
@@ -187,6 +199,11 @@ def build(data: dict, catalog: dict, history: Path, issue: date, window: int = 7
             languages.add(item["source_id"])
     if not selected:
         raise ValueError("No eligible headlines; no issue was written")
+    shortages = [f"{HEADINGS[section]} {counts[section]}/{minimum}"
+                 for section, minimum in MINIMUMS.items() if counts[section] < minimum]
+    if shortages:
+        raise ValueError("Minimum coverage not met: " + ", ".join(shortages)
+                         + ". Research more approved sources; no issue was written.")
     lines = ["# Tech Bytes", "", issue.isoformat(), ""]
     for section, heading in HEADINGS.items():
         items = [i for i in selected if i["section"] == section]
@@ -202,6 +219,8 @@ def build(data: dict, catalog: dict, history: Path, issue: date, window: int = 7
     if word_count > 200:
         raise ValueError("Newsletter exceeds the 200-word limit")
     report = {"issue": str(issue), "window_days": window, "history_revision": data["history_revision"],
+              "engineering_since": str(engineering_start), "minimum_counts": dict(MINIMUMS),
+              "section_counts": counts,
               "coverage": coverage, "selected": selected, "excluded": excluded,
               "backlog_count": len(backlog), "visible_word_count": word_count,
               "validation": "Structural checks only; human review of source support is required."}
