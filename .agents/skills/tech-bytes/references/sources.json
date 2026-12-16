@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "sources": [
+    {"id":"netflix","section":"engineering","url":"https://netflixtechblog.com/","prefixes":["https://netflixtechblog.com/"]},
+    {"id":"uber","section":"engineering","url":"https://www.uber.com/us/en/blog/engineering/","prefixes":["https://www.uber.com/us/en/blog/"]},
+    {"id":"cloudflare","section":"engineering","url":"https://blog.cloudflare.com/","prefixes":["https://blog.cloudflare.com/"]},
+    {"id":"java","section":"languages","url":"https://inside.java/","prefixes":["https://inside.java/"]},
+    {"id":"python","section":"languages","url":"https://blog.python.org/","prefixes":["https://blog.python.org/"]},
+    {"id":"rust","section":"languages","url":"https://blog.rust-lang.org/","prefixes":["https://blog.rust-lang.org/"]},
+    {"id":"javascript","section":"languages","url":"https://developer.chrome.com/blog/","prefixes":["https://developer.chrome.com/blog/"]},
+    {"id":"openai-engineering","section":"ai","url":"https://openai.com/news/engineering/","prefixes":["https://openai.com/index/"],"require_discovery":true},
+    {"id":"openai-cookbook","section":"ai","url":"https://developers.openai.com/cookbook/","prefixes":["https://developers.openai.com/cookbook/","https://cookbook.openai.com/examples/"]},
+    {"id":"anthropic-engineering","section":"ai","url":"https://www.anthropic.com/engineering/","prefixes":["https://www.anthropic.com/engineering/"]},
+    {"id":"anthropic-cookbook","section":"ai","url":"https://github.com/anthropics/claude-cookbooks","prefixes":["https://github.com/anthropics/claude-cookbooks/"]},
+    {"id":"huggingface","section":"ai","url":"https://huggingface.co/blog/","prefixes":["https://huggingface.co/blog/"]},
+    {"id":"swe-bench","section":"ai","url":"https://www.swebench.com/","prefixes":["https://www.swebench.com/"]},
+    {"id":"arxiv-ai","section":"ai","url":"https://arxiv.org/list/cs.AI/recent","prefixes":["https://arxiv.org/abs/","https://arxiv.org/html/","https://arxiv.org/pdf/"],"require_discovery":true},
+    {"id":"github-trending","section":"ai","url":"https://github.com/trending","prefixes":[],"repository_discovery":true}
+  ]
+}
