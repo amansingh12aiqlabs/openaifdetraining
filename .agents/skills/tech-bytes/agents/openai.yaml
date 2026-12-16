@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tech Bytes"
+  short_description: "Draft a compact, source-grounded tech newsletter"
+  default_prompt: "Use $tech-bytes to prepare this week's newsletter from approved sources."
