@@ -19,7 +19,7 @@ ISSUE = date(2026, 12, 16)
 
 def candidate(number=1, **changes):
     url = f"https://blog.cloudflare.com/example-{number}/"
-    result = {"source_id": "cloudflare", "title": f"Engineering update {number}", "url": url,
+    result = {"kind": "article", "source_id": "cloudflare", "title": f"Engineering update {number}", "url": url,
               "key": f"story:cloudflare:example-{number}", "date": "2026-12-15",
               "date_basis": "published", "observed_on": "2026-12-16", "score": 80 - number,
               "evidence": "A short supporting excerpt.", "evidence_url": url,
@@ -31,8 +31,12 @@ def candidate(number=1, **changes):
 
 def data(*items):
     return {"history_revision": "a" * 40, "coverage": {
-        s["id"]: {"status": "checked", "note": "Test fixture"} for s in CATALOG["sources"]
-    }, "candidates": list(items)}
+        s["id"]: {"status": "checked", "note": "Test fixture", "observed_on": str(ISSUE),
+                   "ingestion": "permitted", "ingestion_note": "Synthetic fixture, no live access"}
+        for s in CATALOG["sources"]
+    }, "sdlc_coverage": {stage: {"status": "empty", "note": "Synthetic fixture",
+                                "source_ids": ["cloudflare"]} for stage in n.SDLC_STAGES},
+        "candidates": list(items)}
 
 
 def ai_candidate(number=1, **changes):
@@ -362,6 +366,23 @@ class NewsletterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
 
+    def test_relevance_score_controls_eligibility_and_ranking(self):
+        inputs, packet, judge = self.reviewed(complete_issue() + [candidate(4)])
+        reserve = next(row for row in judge["items"] if row["key"] == candidate(4)["key"])
+        reserve["scores"]["relevance"] = 3
+        with self.assertRaisesRegex(ValueError, "quality threshold"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+
+        reserve["scores"]["relevance"] = 5
+        reserve["note"] = "The supported integration technique applies to client delivery."
+        report = self.report(n.finalize(inputs, CATALOG, self.history, ISSUE, judge))
+        selected = [item["key"] for item in report["selected"]]
+        self.assertIn(candidate(4)["key"], selected)
+        self.assertNotIn(candidate(3)["key"], selected)
+        recorded = next(row for row in report["judge"]["items"] if row["key"] == reserve["key"])
+        self.assertEqual(recorded["scores"]["relevance"], 5)
+        self.assertEqual(recorded["note"], reserve["note"])
+
     def test_changed_candidates_history_or_catalog_invalidates_review(self):
         inputs, packet, judge = self.reviewed()
         inputs["candidates"][0]["title"] = "A changed headline"
@@ -372,7 +393,7 @@ class NewsletterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
         inputs, packet, judge = self.reviewed()
-        changed_catalog = {**CATALOG, "version": 2}
+        changed_catalog = {**CATALOG, "version": CATALOG["version"] + 1}
         with self.assertRaisesRegex(ValueError, "stale"):
             n.finalize(inputs, changed_catalog, self.history, ISSUE, judge)
 

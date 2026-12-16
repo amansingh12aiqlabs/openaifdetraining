@@ -1,0 +1,9 @@
+{
+  "provider": "openai",
+  "model": "gpt-6.3-astra",
+  "judge_model": "gpt-6.3-astra",
+  "max_output_tokens": 16000,
+  "max_workers": 3,
+  "timeout_seconds": 180,
+  "rates": {}
+}

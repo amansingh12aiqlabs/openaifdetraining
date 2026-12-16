@@ -1,0 +1,62 @@
+{
+  "purpose": "Grounded schema/classification samples, not a newsletter or judge-approved candidate pool. Ingestion clearance and approved-history deduplication remain required before use.",
+  "observed_on": "2026-12-16",
+  "candidates": [
+    {
+      "kind": "sdlc-case-study",
+      "source_id": "uber",
+      "title": "Uber stages AI-built apps for browser verification before deployment",
+      "url": "https://www.uber.com/us/en/blog/ai-vibe-coding/",
+      "key": "story:uber:vibe-internal-app-platform",
+      "date": "2026-12-10",
+      "date_basis": "published",
+      "observed_on": "2026-12-16",
+      "score": 80,
+      "learning": "Separate staging and live versions so agents can exercise generated apps before publishing; preserve user identity for downstream authorization.",
+      "evidence": "Before an agent publishes, it pushes the new version to a staging slot and runs full end-to-end tests",
+      "evidence_url": "https://www.uber.com/us/en/blog/ai-vibe-coding/",
+      "discovery_url": "https://www.uber.com/us/en/blog/engineering/",
+      "discovery_evidence": "From Prompt to Solution: The Platform Behind 30,000 AI-Built Apps at Uber",
+      "sdlc_stages": ["coding", "testing", "deployment", "maintenance"],
+      "implementation_evidence": "The workflow and Development sections describe staging slots, headless-browser regression checks, and agents handling code changes and error logs. This is an implemented internal app platform, supporting Engineering classification; reported productivity savings are owner estimates, not independent measurements."
+    },
+    {
+      "kind": "article",
+      "source_id": "python",
+      "title": "Python explains abi3t compatibility for free-threaded extension builds",
+      "url": "https://blog.python.org/2026/12/abi3t/",
+      "key": "story:python:abi3t-stable-abi",
+      "date": "2026-12-14",
+      "date_basis": "published",
+      "observed_on": "2026-12-16",
+      "score": 80,
+      "learning": "The new stable ABI avoids exposing PyObject layout, enabling compatibility across free-threaded and conventional builds at the cost of extension source changes.",
+      "evidence": "This makes it compatible with both free-threading and non-free-threading builds",
+      "evidence_url": "https://blog.python.org/2026/12/abi3t/",
+      "discovery_url": "https://blog.python.org/",
+      "discovery_evidence": "Stable ABI for Free-Threaded Builds"
+    },
+    {
+      "kind": "model-release",
+      "source_id": "openai-releases",
+      "title": "OpenAI adds direct audio and video processing in GPT-6.3 Astra",
+      "url": "https://openai.com/index/introducing-gpt-6-3-astra/",
+      "key": "release:openai:gpt-6.3-astra",
+      "date": "2026-12-11",
+      "date_basis": "published",
+      "observed_on": "2026-12-16",
+      "score": 80,
+      "learning": "The vendor describes native audio tokens and joint video-frame encoding; evaluate this on workload-specific audio/video tasks rather than inferring a universal model ranking.",
+      "evidence": "GPT‑6.3 Astra can process sound directly as tokens",
+      "evidence_url": "https://openai.com/index/introducing-gpt-6-3-astra/",
+      "discovery_url": "https://openai.com/news/",
+      "discovery_evidence": "Introducing GPT‑6.3 Astra",
+      "model_evidence": {
+        "models": [{"provider": "OpenAI", "version": "GPT-6.3 Astra"}],
+        "attribution": "OpenAI release page, Visual and audio intelligence section; date on official news index",
+        "status": "vendor",
+        "caveats": ["Vendor capability description; this sample makes no independently verified benchmark or superiority claim."]
+      }
+    }
+  ]
+}

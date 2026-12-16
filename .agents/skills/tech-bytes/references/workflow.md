@@ -14,10 +14,16 @@ Use UTF-8 JSON. No secrets or full scraped articles belong in candidate data. Ea
 {
   "history_revision": "<verified default-branch commit SHA>",
   "coverage": {
-    "netflix": {"status": "checked", "note": "Read the index and dated articles"}
+    "netflix": {"status": "checked", "note": "Read the index and dated articles",
+                "observed_on": "YYYY-MM-DD", "ingestion": "permitted",
+                "ingestion_note": "Record actual access method and permission basis"}
+  },
+  "sdlc_coverage": {
+    "requirements": {"status": "empty", "note": "Describe search and gap", "source_ids": ["netflix"]}
   },
   "candidates": [
     {
+      "kind": "article",
       "source_id": "rust",
       "title": "Rust release adds a verified language improvement",
       "url": "https://blog.rust-lang.org/YYYY/MM/DD/release/",
@@ -39,9 +45,63 @@ Use UTF-8 JSON. No secrets or full scraped articles belong in candidate data. Ea
 
 The example is schema-only, not an actual story. Replace all placeholders. Supply coverage entries for **every** source (`checked`, `empty`, or `failed`, each with a note). Date basis is `published`, `updated`, or `discovered`; use `discovered` only for a repository observed on GitHub Trending. `observed_on` is when you read the evidence and must be within this issue window. Only entries read from the actual prior backlog may set `carried_over: true`.
 
-`learning` is required: a concrete, source-supported takeaway in at most 400 characters. It stays in the evidence report, not the email. `score` is an initial editorial priority from 0 to 100; the judge's scores determine final ranking. For Engineering, prioritize learning value, architecture/design decisions, useful tradeoffs, and relevance over recency alone. Search the approved sources' archives across the full six-month window when useful; retain the actual archive/category URL and link evidence. For benchmarks, put hardware, data split, evaluation setup, provider attribution, and relevant caveats in optional `context`. If those details are needed to make the headline accurate, include them concisely or exclude the item. Keys stay consistent across weeks and alternate URLs. Use lowercase owner/repo for repo keys and a release version for release keys. For other stories, reuse a previous key if the event is the same.
+`learning` is required: a concrete, source-supported takeaway in at most 400 characters. It stays in the evidence report, not the email. `score` is an initial editorial priority from 0 to 100; the judge's scores determine final ranking. For Engineering, prioritize learning value, architecture/design decisions, useful tradeoffs, and relevance over recency alone. Search the approved sources' archives across the full six-month window when useful; retain the actual archive/category URL and link evidence. For model releases/comparisons, put identities, evaluation setup, attribution and caveats in required `model_evidence` as described below. Other benchmark stories should retain their conditions in `context` and receive the same grounding scrutiny. If those details are needed to make the headline accurate, include them concisely or exclude the item. Keys stay consistent across weeks and alternate URLs. Use lowercase owner/repo for repo keys and a release version for release keys. For other stories, reuse a previous key if the event is the same.
 
 Candidate `evidence_url` normally equals `url`. For GitHub Trending candidates, `url` is the repository root, `key` is `repo:owner/repo`, and `evidence_url` is its README on github.com or raw.githubusercontent.com. The helper cannot prove a discovery link or excerpt exists; verify both using browser/tool evidence.
+
+## Coverage and candidate kinds (0.4)
+
+Old 0.3 candidate packets must be researched and prepared again, not silently upgraded.
+Every source coverage entry needs `observed_on` in the issue window, `ingestion`
+(`permitted`, `blocked`, or `unknown`), and `ingestion_note` explaining the access
+method and permission basis. Blocked/unknown ingestion requires `status: failed`.
+`checked` means readable evidence was examined; `empty` means the search found no
+qualifying candidates. Source approval is not a blanket ingestion permission.
+
+Supply all eight `sdlc_coverage` entries: `requirements`, `design`, `coding`, `review`,
+`testing`, `ci-cd`, `deployment`, `maintenance`. Each has `status`, `note`, and a
+nonempty `source_ids` list of searched/attempted catalog sources. Gaps are visible,
+not a requirement to find eight stories. `provider_coverage` is derived from the
+editable catalog watchlist: any failed source makes a provider failed; otherwise
+any checked source makes it checked; otherwise it is empty. Neither provider nor
+stage coverage imposes a headline quota. The 3-Engineering/3-AI gate still applies.
+
+Every candidate has `kind`: `article`, `model-release`, `model-comparison`, or
+`sdlc-case-study`. The latter requires nonempty `sdlc_stages` and a source-supported
+`implementation_evidence` paraphrase; it is classified as Engineering even from an
+AI catalog source. Its original source restrictions remain intact. The judge must
+reject generic tool announcements mislabeled as implementation case studies.
+
+Release/comparison candidates require `model_evidence`:
+
+```json
+{
+  "models": [{"provider": "Provider A", "version": "exact-version-a"},
+             {"provider": "Provider B", "version": "exact-version-b"}],
+  "attribution": "Name the evaluator and supporting table/section on evidence_url",
+  "status": "vendor",
+  "caveats": ["Supported limitations, in paraphrase"],
+  "evaluation": {
+    "benchmark": "Exact benchmark/version and metric",
+    "dataset": "Split and sample size",
+    "harness": "Harness version and tool access",
+    "hardware": "Hardware, or not reported",
+    "settings": "Inference budget, sampling, attempts and other relevant settings"
+  },
+  "comparable": false,
+  "qualification": "Vendor test"
+}
+```
+
+This is a schema example, not evidence. A release needs at least one exact model
+identity; a comparison needs at least two distinct identities plus all evaluation
+fields and `comparable`. `status` is `vendor`, `independent`, or `mixed`.
+Unknown conditions use `not reported`. Incomplete or incompatible comparisons
+require caveats and `qualification` appearing in the final title; this is rechecked
+after judging. The judge still assesses whether that qualification is sufficient.
+For a release that reports performance, record evaluation conditions too and judge
+the performance claim as strictly as a comparison. Detailed metadata is reviewer
+evidence, never newsletter prose. All new input fields are included in review hashes.
 
 ## Run
 
@@ -80,10 +140,60 @@ Each rendered item has an invisible `tech-bytes` HTML comment containing its ide
 ## Publish and review
 
 1. Re-read the remote default-branch tip. If it changed since the history snapshot, rebuild the snapshot and rerun selection before publishing. Never silently publish against stale history.
-2. Use branch `tech-bytes/YYYY-MM-DD`. Before creating it, inspect existing branches and open/closed PRs for that issue. If the issue is already approved on the default branch, stop and report it; do not replace the approved issue unless the user explicitly requests a correction.
+2. Use branch `codex/tech-bytes/YYYY-MM-DD` for new drafts. Reuse an existing `tech-bytes/YYYY-MM-DD` branch from older runs. Stop if both exist. Before creating a branch, inspect existing branches and open/closed PRs for that issue. If the issue is already approved on the default branch, stop and report it; do not replace the approved issue unless the user explicitly requests a correction.
 3. For a new issue, create the branch from the verified default-branch revision. Commit only the generated newsletter, reviewer JSON, and backlog. Exclude working files and secrets. Preserve unrelated files. Use the GitHub connector when available, otherwise authenticated Git/GitHub CLI. Do not assume a connector can batch writes; check results and read back after ambiguous failures before retrying.
 4. For an existing unapproved draft, a rerun authorizes regenerating and replacing that issue's Markdown, review report, and backlog on the same branch. Read the latest remote files and use their current SHAs, or update the branch with an expected-head lease. Re-read concurrent changes if a write conflicts; do not force push. Reuse the existing open PR instead of creating a duplicate. If a PR was closed without merge, report that status before republishing instead of opening duplicates automatically. Keep approved default-branch issues unchanged unless a correction is explicitly requested.
-5. Open a PR titled `Tech Bytes: YYYY-MM-DD`, or update the existing open PR. Describe the weekly window and six-month Engineering cutoff, headline counts per section (confirming both minimums), unreadable/empty sources, use of carryover, deduplication revision, and evidence report path. Link the Markdown preview. Review of individual claims remains human work; do not describe helper validation as fact-checking.
+5. Open a **draft** PR titled `Tech Bytes: YYYY-MM-DD`, or update the existing open PR. Describe the weekly window and six-month Engineering cutoff, headline counts per section (confirming both minimums), unreadable/empty sources, provider and SDLC gaps, use of carryover, deduplication revision, and evidence report path. Link the Markdown preview. Review of individual claims remains human work; do not describe helper validation as fact-checking.
 6. Read back the uploaded files, check the Markdown against `newsletter_sha256` in its review report, and confirm the PR points to the expected branch. Return its link, actual Engineering/AI counts, and LLM judge status. Do not deliver a fresh freehand summary. Never merge the PR, send an email, or create a second sent-items ledger.
 
 The reviewer verifies each title against its linked evidence, edits/removes headlines, and merges when approved. The reviewer copies rendered Markdown to Outlook, checks appearance and clickable links, and sends manually.
+
+## Standalone runtime
+
+`scripts/agent.py` runs three discovery agents, then one fresh-context research agent
+per unique story, with bounded concurrency (`max_workers`, default 3; use 1 for
+sequential execution). It prepares the combined packet, makes one judge request,
+finalizes, and reads the result back. Codex and standalone use the same focused role
+prompts, catalog, candidate schema and judge rubric. No worker receives this entire
+operational document. It needs Git
+for verified remote default-branch history, OpenAI access with web-search support,
+and authenticated `gh` only when `--publish` is requested. Missing tools, invalid
+JSON, unread evidence, API failures, or shortages stop the run without replacing
+the valid draft. There are no automatic model/judge retries. Independent provider
+support can implement the `Runtime` protocol; only OpenAI is implemented in v1.
+
+```text
+python .agents/skills/tech-bytes/scripts/agent.py --config docs/standalone-config.example.json --issue YYYY-MM-DD
+python .agents/skills/tech-bytes/scripts/agent.py --config docs/standalone-config.example.json --issue YYYY-MM-DD --publish
+```
+
+The second command starts a new research/review invocation and publishes it; it is
+not a publish-only operation on an older preview. Codex can publish an already
+prepared preview using the procedure above after rechecking history and hashes.
+The default working directory is `work/tech-bytes/YYYY-MM-DD`. `run.json` records
+actual models, agent IDs, usage, concurrency limit and cost availability separately from
+the identical finalized artifact formats. Configure dated per-model rates to obtain
+an estimate; no rates means cost unavailable. Credentials are read from the process
+environment or ignored `.env.local`, never from the catalog or committed config.
+
+`runtime.CodexFiles` reads host-produced `discovery/<section>/result.json` files,
+each containing `coverage` and `leads` (plus Engineering `sdlc_coverage`), then one
+`items/<stable-id>/result.json` per lead. Each result contains either one accepted
+candidate or a rejected status with a brief note. The old all-items section files
+are not consumed. Normalize leads with `agents.item.validate_lead`, then use
+`agents.item.identity` for stable IDs; do not use headline text as a filename.
+
+Run `agent.py --mode codex-files --host-files <folder> --prepare-only` to validate
+these files and prepare the review packet without calling a judge. Give that packet
+to one reviewer and save `<folder>/judge.json`. Run the same command without
+`--prepare-only` to finalize; hashes reject changed history or inputs. This path
+requires no API key. The normal helper's prepare/finalize commands remain available.
+
+Each invocation writes separate discovery/item task and result artifacts beneath
+`research/<run-id>/`, plus a manifest. Worker failures record a sanitized error type
+and block judging/finalization; explicit evidence-based rejections become reviewer
+findings. Item agents cannot substitute another source/story or alter backlog dates.
+For new leads, they resolve/correct date and classification from original evidence,
+including when discovery indexes omit those fields. The shared `candidates.json` is a derived aggregation for the
+one combined review, not the authoring surface. See the [agent architecture](../../../../docs/tech-bytes-agents.md).
+Adapter tests use synthetic external responses and do not prove a live LLM run.

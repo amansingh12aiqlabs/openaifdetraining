@@ -1,6 +1,18 @@
 {
-  "version": 1,
+  "version": 2,
+  "providers": [
+    {"id":"openai","name":"OpenAI","source_ids":["openai-releases"]},
+    {"id":"anthropic","name":"Anthropic","source_ids":["anthropic-releases"]},
+    {"id":"google-deepmind","name":"Google DeepMind","source_ids":["deepmind-releases"]},
+    {"id":"meta","name":"Meta","source_ids":["meta-releases"]},
+    {"id":"xai","name":"xAI","source_ids":["xai-releases"]}
+  ],
   "sources": [
+    {"id":"openai-releases","section":"ai","url":"https://openai.com/news/","prefixes":["https://openai.com/index/"],"require_discovery":true},
+    {"id":"anthropic-releases","section":"ai","url":"https://www.anthropic.com/news/","prefixes":["https://www.anthropic.com/news/"]},
+    {"id":"deepmind-releases","section":"ai","url":"https://deepmind.google/blog/","prefixes":["https://deepmind.google/blog/"]},
+    {"id":"meta-releases","section":"ai","url":"https://ai.meta.com/blog/","prefixes":["https://ai.meta.com/blog/"]},
+    {"id":"xai-releases","section":"ai","url":"https://spacexsi.com/news/","prefixes":["https://spacexsi.com/news/","https://x.ai/news/"],"note":"x.ai/news redirected here when verified on 2026-12-16"},
     {"id":"netflix","section":"engineering","url":"https://netflixtechblog.com/","prefixes":["https://netflixtechblog.com/"]},
     {"id":"uber","section":"engineering","url":"https://www.uber.com/us/en/blog/engineering/","prefixes":["https://www.uber.com/us/en/blog/"]},
     {"id":"cloudflare","section":"engineering","url":"https://blog.cloudflare.com/","prefixes":["https://blog.cloudflare.com/"]},

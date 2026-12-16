@@ -18,7 +18,106 @@ MINIMUMS = {"engineering": 3, "ai": 3}
 HEADINGS = {"engineering": "Engineering", "languages": "Languages", "ai": "AI"}
 TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 CATALOG = Path(__file__).resolve().parents[1] / "references" / "sources.json"
-VERSION = "0.3.0"
+VERSION = "0.5.0"
+SDLC_STAGES = ("requirements", "design", "coding", "review", "testing", "ci-cd", "deployment", "maintenance")
+
+
+def validate_catalog(catalog: dict) -> dict:
+    sources = {s["id"]: s for s in catalog["sources"]}
+    if len(sources) != len(catalog["sources"]):
+        raise ValueError("Duplicate catalog source IDs")
+    for source in sources.values():
+        if source["section"] not in CAPS:
+            raise ValueError("Unknown source section")
+        canonical(source["url"])
+        for prefix in source["prefixes"]:
+            canonical(prefix)
+    providers = catalog.get("providers")
+    if not isinstance(providers, list) or not providers:
+        raise ValueError("Catalog requires an editable provider watchlist")
+    ids = set()
+    for provider in providers:
+        if provider["id"] in ids or not provider.get("name") or not provider.get("source_ids"):
+            raise ValueError("Invalid or duplicate provider watchlist entry")
+        ids.add(provider["id"])
+        for source_id in provider["source_ids"]:
+            if source_id not in sources or sources[source_id]["section"] != "ai":
+                raise ValueError("Provider watchlist must reference approved AI sources")
+    return sources
+
+
+def research_coverage(data: dict, catalog: dict, issue: date, window: int) -> dict:
+    sources = validate_catalog(catalog)
+    coverage = data.get("coverage", {})
+    start = issue - timedelta(days=window - 1)
+    for key in sources:
+        row = coverage.get(key, {})
+        if row.get("status") not in ("checked", "empty", "failed") or not row.get("note"):
+            raise ValueError("Missing source coverage: " + key)
+        if not start <= date.fromisoformat(row.get("observed_on", "")) <= issue:
+            raise ValueError("Source coverage observation must be in the issue window: " + key)
+        if row.get("ingestion") not in ("permitted", "blocked", "unknown") or not row.get("ingestion_note"):
+            raise ValueError("Record ingestion status and basis for every source: " + key)
+        if row["status"] != "failed" and row["ingestion"] != "permitted":
+            raise ValueError("Unreadable or unverified ingestion must be reported as failed: " + key)
+    stages = data.get("sdlc_coverage", {})
+    for stage in SDLC_STAGES:
+        row = stages.get(stage, {})
+        if row.get("status") not in ("checked", "empty", "failed") or not row.get("note"):
+            raise ValueError("Missing SDLC discovery coverage: " + stage)
+        if not isinstance(row.get("source_ids"), list) or not row["source_ids"]:
+            raise ValueError("Record searched or attempted sources for SDLC stage: " + stage)
+        if any(key not in sources for key in row["source_ids"]):
+            raise ValueError("SDLC discovery contains an unapproved source")
+    providers = {}
+    for provider in catalog["providers"]:
+        rows = [coverage[key] for key in provider["source_ids"]]
+        status = "failed" if any(r["status"] == "failed" for r in rows) else (
+            "checked" if any(r["status"] == "checked" for r in rows) else "empty")
+        providers[provider["id"]] = {"name": provider["name"], "status": status,
+                                    "source_ids": provider["source_ids"],
+                                    "notes": [r["note"] for r in rows]}
+    return providers
+
+
+def check_model_evidence(item: dict) -> None:
+    kind = item.get("kind")
+    if kind not in ("article", "model-release", "model-comparison", "sdlc-case-study"):
+        raise ValueError("Candidate requires an explicit supported kind")
+    if kind not in ("model-release", "model-comparison"):
+        return
+    details = item.get("model_evidence", {})
+    if not isinstance(details, dict):
+        raise ValueError("Model evidence must be an object")
+    models = details.get("models", [])
+    minimum = 2 if kind == "model-comparison" else 1
+    if not isinstance(models, list) or len(models) < minimum:
+        raise ValueError("Model evidence requires exact provider and version identities")
+    for model in models:
+        if not isinstance(model, dict) or any(not isinstance(model.get(k), str) or not model[k].strip() for k in ("provider", "version")):
+            raise ValueError("Model evidence requires exact provider and version identities")
+        if model["version"].strip().lower() in ("latest", "unknown", "not reported", "unspecified") or model["version"].lower().endswith("-latest"):
+            raise ValueError("Model evidence requires an exact version, not a moving alias or unknown version")
+    if len({(m["provider"], m["version"]) for m in models}) != len(models):
+        raise ValueError("Comparison model versions must be distinct")
+    if not isinstance(details.get("attribution"), str) or not details["attribution"].strip() or details.get("status") not in ("vendor", "independent", "mixed"):
+        raise ValueError("Model evidence requires attribution and vendor/independent status")
+    if not isinstance(details.get("caveats"), list) or not all(isinstance(c, str) and c.strip() for c in details["caveats"]):
+        raise ValueError("Model evidence requires an explicit caveats list")
+    if kind == "model-comparison":
+        evaluation = details.get("evaluation", {})
+        fields = ("benchmark", "dataset", "harness", "hardware", "settings")
+        if not isinstance(evaluation, dict) or any(not isinstance(evaluation.get(k), str) or not evaluation[k].strip() for k in fields):
+            raise ValueError("Comparison requires evaluation conditions; use 'not reported' for unknowns")
+        if type(details.get("comparable")) is not bool:
+            raise ValueError("Comparison must record setup compatibility")
+        uncertain = not details["comparable"] or any(evaluation[k].strip().lower() == "not reported" for k in fields)
+        if uncertain:
+            qualifier = details.get("qualification")
+            if not details["caveats"] or not isinstance(qualifier, str) or not qualifier.strip() or qualifier.lower() not in item["title"].lower():
+                raise ValueError("Incomplete or incompatible comparisons need caveats and an explicit headline qualification")
+    if re.search(r"\b(best model|universally best|best overall|beats all|outperforms all)\b", item["title"], re.I):
+        raise ValueError("Unsupported universal model rankings are not allowed")
 
 
 def canonical(url: str) -> str:
@@ -98,6 +197,20 @@ def check_candidate(item: dict, sources: dict, issue: date, window: int) -> dict
     if not source:
         raise ValueError("Unapproved source: " + str(item["source_id"]))
     title = item["title"]
+    if not isinstance(title, str):
+        raise ValueError("Headline must be a string")
+    check_model_evidence(item)
+    section = source["section"]
+    if item["kind"] == "sdlc-case-study":
+        stages = item.get("sdlc_stages")
+        if not isinstance(stages, list) or not stages or any(s not in SDLC_STAGES for s in stages):
+            raise ValueError("SDLC case studies require qualifying stages")
+        if not isinstance(item.get("implementation_evidence"), str) or not item["implementation_evidence"].strip():
+            raise ValueError("SDLC case studies require source-grounded implementation evidence")
+        section = "engineering"
+    elif item["kind"].startswith("model-") and section != "ai":
+        raise ValueError("Model releases and comparisons belong in AI")
+    title = item["title"]
     if (not isinstance(title, str) or not title.strip() or len(title) > 110
             or len(title.split()) > 14 or any(ord(c) < 32 for c in title)):
         raise ValueError("Headline must be a single line of at most 14 words / 110 characters")
@@ -146,7 +259,7 @@ def check_candidate(item: dict, sources: dict, issue: date, window: int) -> dict
     if item["source_id"] == "arxiv-ai" and "preprint" not in title.lower():
         raise ValueError("An arXiv headline must identify the work as a preprint")
     return {**item, "url": url, "evidence_url": evidence, "discovery_url": discovery,
-            "section": source["section"], "carried_over": item.get("carried_over", False)}
+            "section": section, "carried_over": item.get("carried_over", False)}
 
 
 def escape_title(title: str) -> str:
@@ -166,7 +279,8 @@ def build(data: dict, catalog: dict, history: Path, issue: date, window: int = 7
         raise ValueError("Window must be between 1 and 28 days")
     if not re.fullmatch(r"[0-9a-f]{40,64}", data.get("history_revision", "")):
         raise ValueError("Record the verified default-branch commit SHA")
-    sources = {s["id"]: s for s in catalog["sources"]}
+    sources = validate_catalog(catalog)
+    provider_coverage = research_coverage(data, catalog, issue, window)
     coverage = data.get("coverage", {})
     for key in sources:
         status = coverage.get(key, {})
@@ -233,8 +347,9 @@ def build(data: dict, catalog: dict, history: Path, issue: date, window: int = 7
     report = {"issue": str(issue), "window_days": window, "history_revision": data["history_revision"],
               "engineering_since": str(engineering_start), "minimum_counts": dict(MINIMUMS),
               "section_counts": counts,
-              "coverage": coverage, "selected": selected, "excluded": excluded,
-              "reserves": backlog,
+              "coverage": coverage, "provider_coverage": provider_coverage,
+              "sdlc_coverage": data["sdlc_coverage"], "selected": selected, "excluded": excluded,
+              "reserves": backlog, "research_findings": data.get("research_findings", []),
               "backlog_count": len(backlog), "visible_word_count": word_count,
               "validation": "Structural checks only; human review of source support is required."}
     return {f"newsletters/{issue}.md": "\n".join(lines),
@@ -259,6 +374,8 @@ def prepare_review(data: dict, catalog: dict, history: Path, issue: date, window
               "inputs_sha256": digest({"data": data, "catalog": catalog, "history": snapshot}),
               "history_revision": data["history_revision"], "approved_history": snapshot,
               "coverage": data["coverage"], "candidates": eligible,
+              "provider_coverage": report["provider_coverage"], "sdlc_coverage": data["sdlc_coverage"],
+              "research_findings": report["research_findings"],
               "excluded": report["excluded"],
               "proposed_markdown": bundle[f"newsletters/{issue}.md"],
               "requirements": {"minimums": MINIMUMS, "caps": CAPS,

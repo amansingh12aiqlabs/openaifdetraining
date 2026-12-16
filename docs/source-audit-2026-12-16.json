@@ -1,0 +1,187 @@
+{
+  "observed_on": "2026-12-16",
+  "method": "Codex web tool: original catalog indexes plus robots.txt; no bulk scraping",
+  "scope": "Access and ingestion audit, not an issue coverage report or publication approval",
+  "sources": [
+    {
+      "source_id": "openai-releases",
+      "url": "https://openai.com/news/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Verified /news/ index after /news/releases/ failed. Robots allows public paths; ingestion terms remain unverified.",
+      "policy_url": "https://openai.com/robots.txt"
+    },
+    {
+      "source_id": "anthropic-releases",
+      "url": "https://www.anthropic.com/news/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read through the available tool; confirm ingestion basis.",
+      "policy_url": "https://www.anthropic.com/robots.txt"
+    },
+    {
+      "source_id": "deepmind-releases",
+      "url": "https://deepmind.google/blog/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read through the available tool; confirm ingestion basis.",
+      "policy_url": "https://deepmind.google/robots.txt"
+    },
+    {
+      "source_id": "meta-releases",
+      "url": "https://ai.meta.com/blog/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "blocked",
+      "note": "Robots includes an express-permission notice for automated collection. Keep automated ingestion blocked until an applicable access basis is verified.",
+      "policy_url": "https://ai.meta.com/robots.txt"
+    },
+    {
+      "source_id": "xai-releases",
+      "url": "https://spacexsi.com/news/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "x.ai/news redirected to spacexsi.com/news; current target verified and catalog updated explicitly. Robots could not be read.",
+      "policy_url": "https://spacexsi.com/robots.txt"
+    },
+    {
+      "source_id": "netflix",
+      "url": "https://netflixtechblog.com/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots lists restrictions for named AI crawlers; verify the selected research tool's access basis before ingestion.",
+      "policy_url": "https://netflixtechblog.com/robots.txt"
+    },
+    {
+      "source_id": "uber",
+      "url": "https://www.uber.com/us/en/blog/engineering/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots was readable and did not disallow the approved blog path; applicable ingestion terms still need confirmation.",
+      "policy_url": "https://www.uber.com/robots.txt"
+    },
+    {
+      "source_id": "cloudflare",
+      "url": "https://blog.cloudflare.com/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "permitted",
+      "note": "Robots explicitly publishes ai-input=yes and allows the public blog; exclude preview, admin and fragment paths.",
+      "policy_url": "https://blog.cloudflare.com/robots.txt"
+    },
+    {
+      "source_id": "java",
+      "url": "https://inside.java/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read through the available tool; confirm ingestion basis.",
+      "policy_url": "https://inside.java/robots.txt"
+    },
+    {
+      "source_id": "python",
+      "url": "https://blog.python.org/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read. Article footer specifies CC BY-NC-SA 3.0; confirm applicability to the intended consulting newsletter use.",
+      "policy_url": "https://blog.python.org/robots.txt"
+    },
+    {
+      "source_id": "rust",
+      "url": "https://blog.rust-lang.org/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read through the available tool; confirm ingestion basis.",
+      "policy_url": "https://blog.rust-lang.org/robots.txt"
+    },
+    {
+      "source_id": "javascript",
+      "url": "https://developer.chrome.com/blog/",
+      "observed_on": "2026-12-16",
+      "access": "partial",
+      "ingestion": "unknown",
+      "note": "Index returned a page shell without article listings. Robots excludes authuser queries; confirm ingestion basis and usable discovery.",
+      "policy_url": "https://developer.chrome.com/robots.txt"
+    },
+    {
+      "source_id": "openai-engineering",
+      "url": "https://openai.com/news/engineering/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots allows public paths; applicable ingestion terms still need confirmation.",
+      "policy_url": "https://openai.com/robots.txt"
+    },
+    {
+      "source_id": "openai-cookbook",
+      "url": "https://developers.openai.com/cookbook/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots allows public paths; verify per-entry terms/license and dated changes.",
+      "policy_url": "https://developers.openai.com/robots.txt"
+    },
+    {
+      "source_id": "anthropic-engineering",
+      "url": "https://www.anthropic.com/engineering/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read through the available tool; confirm ingestion basis.",
+      "policy_url": "https://www.anthropic.com/robots.txt"
+    },
+    {
+      "source_id": "anthropic-cookbook",
+      "url": "https://github.com/anthropics/claude-cookbooks",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "GitHub robots has path restrictions and crawl delay; confirm permitted cookbook blob/change retrieval and repository license.",
+      "policy_url": "https://github.com/robots.txt"
+    },
+    {
+      "source_id": "huggingface",
+      "url": "https://huggingface.co/blog/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots allows public paths; verify applicable ingestion and per-article terms.",
+      "policy_url": "https://huggingface.co/robots.txt"
+    },
+    {
+      "source_id": "swe-bench",
+      "url": "https://www.swebench.com/",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots could not be read; benchmark index is undated and evaluation conditions still need article-level checks.",
+      "policy_url": "https://www.swebench.com/robots.txt"
+    },
+    {
+      "source_id": "arxiv-ai",
+      "url": "https://arxiv.org/list/cs.AI/recent",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "Robots allows list/abs/pdf/html with a 15-second default crawl delay; verify tool compliance and paper-specific license. No bulk downloads.",
+      "policy_url": "https://arxiv.org/robots.txt"
+    },
+    {
+      "source_id": "github-trending",
+      "url": "https://github.com/trending",
+      "observed_on": "2026-12-16",
+      "access": "read",
+      "ingestion": "unknown",
+      "note": "GitHub robots lists crawl delay and path-specific restrictions; confirm discovery and README access method.",
+      "policy_url": "https://github.com/robots.txt"
+    }
+  ]
+}
