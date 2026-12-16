@@ -1,8 +1,11 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +34,19 @@ def data(*items):
     }, "candidates": list(items)}
 
 
+def ai_candidate(number=1, **changes):
+    url = f"https://www.anthropic.com/engineering/example-{number}"
+    values = {"source_id": "anthropic-engineering", "title": f"Practical AI technique {number}",
+              "url": url, "evidence_url": url, "key": f"story:anthropic:example-{number}",
+              "discovery_url": "https://www.anthropic.com/engineering/"}
+    values.update(changes)
+    return candidate(number, **values)
+
+
+def complete_issue():
+    return [candidate(i) for i in range(1, 4)] + [ai_candidate(i) for i in range(1, 4)]
+
+
 class NewsletterTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -39,7 +55,10 @@ class NewsletterTests(unittest.TestCase):
         self.history.mkdir()
 
     def build(self, *items):
-        return n.build(data(*items), CATALOG, self.history, ISSUE)
+        # Isolate validation/selection behavior in small fixtures. Full minimum
+        # enforcement is exercised separately through build() and the actual CLI.
+        with patch.dict(n.MINIMUMS, {"engineering": 0, "ai": 0}):
+            return n.build(data(*items), CATALOG, self.history, ISSUE)
 
     def report(self, bundle):
         return json.loads(bundle["reviews/2026-12-16.json"])
@@ -84,9 +103,9 @@ class NewsletterTests(unittest.TestCase):
         self.assertEqual(json.loads(result["backlog.json"])["candidates"], [])
 
     def test_freshness_and_carryover_expiry(self):
-        result = self.build(candidate(1, date="2026-12-02", carried_over=True),
-                            candidate(2, date="2026-12-02"),
-                            candidate(3, date="2026-11-01", carried_over=True))
+        result = self.build(ai_candidate(1, date="2026-12-02", carried_over=True),
+                            ai_candidate(2, date="2026-12-02"),
+                            ai_candidate(3, date="2026-11-01", carried_over=True))
         self.assertEqual(len(self.report(result)["selected"]), 1)
         self.assertEqual(len(self.report(result)["excluded"]), 2)
 
@@ -180,6 +199,87 @@ class NewsletterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build(candidate(discovery_evidence="one " * 15),
                        candidate(2, discovery_evidence="two " * 15))
+
+    def test_engineering_six_month_boundary_and_original_dates(self):
+        result = self.build(candidate(1, date="2026-06-16"),
+                            candidate(2, date="2026-06-15"),
+                            candidate(3, date="2026-08-01", carried_over=True))
+        report = self.report(result)
+        self.assertEqual([i["date"] for i in report["selected"]], ["2026-06-16", "2026-08-01"])
+        self.assertEqual(report["engineering_since"], "2026-06-16")
+        self.assertEqual(report["excluded"][0]["reason"], "outside freshness window")
+
+    def test_engineering_cutoff_clamps_month_end_and_leap_year(self):
+        self.assertEqual(n.engineering_cutoff(date(2026, 8, 31)), date(2026, 2, 28))
+        self.assertEqual(n.engineering_cutoff(date(2024, 8, 31)), date(2024, 2, 29))
+        self.assertEqual(n.engineering_cutoff(date(2026, 3, 31)), date(2025, 9, 30))
+
+    def test_older_engineering_still_requires_current_observation(self):
+        with self.assertRaisesRegex(ValueError, "observation must be in the issue window"):
+            self.build(candidate(date="2026-08-01", observed_on="2026-08-02"))
+
+    def test_six_month_window_does_not_apply_to_language_updates(self):
+        rust = candidate(source_id="rust", date="2026-08-01",
+                         url="https://blog.rust-lang.org/old-release",
+                         evidence_url="https://blog.rust-lang.org/old-release",
+                         discovery_url="https://blog.rust-lang.org/")
+        report = self.report(self.build(candidate(), rust))
+        self.assertEqual(len(report["selected"]), 1)
+        self.assertEqual(len(report["excluded"]), 1)
+
+    def test_full_issue_meets_both_minimums(self):
+        bundle = n.build(data(*complete_issue(), candidate(4)), CATALOG, self.history, ISSUE)
+        report = self.report(bundle)
+        self.assertEqual(report["section_counts"], {"engineering": 3, "languages": 0, "ai": 3})
+        self.assertEqual(report["minimum_counts"], {"engineering": 3, "ai": 3})
+        self.assertEqual(report["backlog_count"], 1)
+
+    def test_minimums_apply_after_deduplication(self):
+        (self.history / "2026-12-09.md").write_text(
+            "- [Old Engineering](https://blog.cloudflare.com/example-1/)\n"
+            "- [Old AI](https://www.anthropic.com/engineering/example-1)\n")
+        with self.assertRaisesRegex(ValueError, "Engineering 2/3, AI 2/3"):
+            n.build(data(*complete_issue()), CATALOG, self.history, ISSUE)
+
+    def test_minimums_apply_after_freshness_filtering(self):
+        items = complete_issue()
+        items[0]["date"] = "2026-06-15"
+        items[3]["date"] = "2026-08-01"
+        with self.assertRaisesRegex(ValueError, "Engineering 2/3, AI 2/3"):
+            n.build(data(*items), CATALOG, self.history, ISSUE)
+
+    def test_each_minimum_is_enforced_independently(self):
+        for missing, pattern in ((0, "Engineering 2/3"), (3, "AI 2/3")):
+            items = complete_issue()
+            del items[missing]
+            with self.subTest(pattern=pattern), self.assertRaisesRegex(ValueError, pattern):
+                n.build(data(*items), CATALOG, self.history, ISSUE)
+
+    def run_cli(self, items, output_name):
+        path = Path(self.temp.name) / "candidates.json"
+        path.write_text(json.dumps(data(*items)), encoding="utf-8")
+        output = Path(self.temp.name) / output_name
+        result = subprocess.run([sys.executable, str(SKILL / "scripts" / "newsletter.py"),
+                                 "--candidates", str(path), "--history", str(self.history),
+                                 "--issue", str(ISSUE), "--out", str(output)],
+                                capture_output=True, text=True, check=False)
+        return result, output
+
+    def test_cli_underfilled_issue_writes_nothing(self):
+        result, output = self.run_cli([candidate(), ai_candidate()], "underfilled")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Engineering 1/3, AI 1/3", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_cli_complete_issue_writes_plain_linked_markdown(self):
+        result, output = self.run_cli(complete_issue(), "complete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (output / "newsletters" / "2026-12-16.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Tech Bytes\n"))
+        self.assertEqual(len([line for line in text.splitlines() if line.startswith("- [")]), 6)
+        self.assertNotIn("\\#", text)
+        self.assertNotIn("https\\:", text)
+        self.assertFalse(any(line.endswith("\\") for line in text.splitlines()))
 
 
 if __name__ == "__main__":
