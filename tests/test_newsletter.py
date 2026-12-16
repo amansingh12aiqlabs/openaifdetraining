@@ -23,6 +23,7 @@ def candidate(number=1, **changes):
               "key": f"story:cloudflare:example-{number}", "date": "2026-12-15",
               "date_basis": "published", "observed_on": "2026-12-16", "score": 80 - number,
               "evidence": "A short supporting excerpt.", "evidence_url": url,
+              "learning": "Test fixture: a specific mechanism and its tradeoff, supported by the fixture evidence.",
               "discovery_url": "https://blog.cloudflare.com/", "discovery_evidence": "Recent engineering articles"}
     result.update(changes)
     return result
@@ -45,6 +46,15 @@ def ai_candidate(number=1, **changes):
 
 def complete_issue():
     return [candidate(i) for i in range(1, 4)] + [ai_candidate(i) for i in range(1, 4)]
+
+
+def fixture_judge(packet):
+    """Synthetic validator fixture, not a real LLM review."""
+    return {"packet_sha256": packet["packet_sha256"], "review_pass": 1,
+            "reviewer_mode": "independent", "reviewer": "synthetic test fixture",
+            "items": [{"key": i["key"], "verdict": "keep", "title": i["title"], "duplicate": False,
+                       "scores": {"grounding": 5, "relevance": 4, "learning_value": 4, "specificity": 4},
+                       "note": "Synthetic fixture judgment for validator testing."} for i in packet["candidates"]]}
 
 
 class NewsletterTests(unittest.TestCase):
@@ -96,6 +106,18 @@ class NewsletterTests(unittest.TestCase):
         (self.history / "2026-12-09.md").write_text(
             "[Read][article]\n\n[article]: https://blog.cloudflare.com/example-1/\n")
         self.assertEqual(len(self.report(self.build(candidate(), candidate(2)))["excluded"]), 1)
+
+    def test_unused_reference_definition_is_not_sent(self):
+        (self.history / "2026-12-09.md").write_text(
+            "# Headline removed\n\n[removed]: <https://blog.cloudflare.com/example-1/>\n")
+        self.assertEqual(len(self.report(self.build(candidate()))["selected"]), 1)
+
+    def test_shortcut_and_collapsed_reference_links_are_sent(self):
+        for link in ("[Article]", "[Article][]", "[Read this][article]"):
+            with self.subTest(link=link):
+                (self.history / "2026-12-09.md").write_text(
+                    link + "\n\n[article]: <https://blog.cloudflare.com/example-1/>\n")
+                self.assertEqual(len(self.report(self.build(candidate(), candidate(2)))["excluded"]), 1)
 
     def test_duplicate_candidates_not_backlogged(self):
         result = self.build(candidate(), candidate())
@@ -186,14 +208,15 @@ class NewsletterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build(candidate(title="word " * 15))
 
-    def test_no_overwrite_and_no_empty_issue(self):
+    def test_same_issue_overwrite_and_no_empty_issue(self):
         with self.assertRaises(ValueError):
             self.build(candidate(date="2026-01-01"))
         destination = Path(self.temp.name) / "preview"
         bundle = self.build(candidate())
         n.write_bundle(bundle, destination)
-        with self.assertRaises(FileExistsError):
-            n.write_bundle(bundle, destination)
+        replacement = self.build(candidate(title="A replacement headline"))
+        n.write_bundle(replacement, destination)
+        self.assertIn("A replacement headline", (destination / "newsletters/2026-12-16.md").read_text())
 
     def test_aggregate_excerpt_limit(self):
         with self.assertRaises(ValueError):
@@ -259,9 +282,16 @@ class NewsletterTests(unittest.TestCase):
         path = Path(self.temp.name) / "candidates.json"
         path.write_text(json.dumps(data(*items)), encoding="utf-8")
         output = Path(self.temp.name) / output_name
-        result = subprocess.run([sys.executable, str(SKILL / "scripts" / "newsletter.py"),
-                                 "--candidates", str(path), "--history", str(self.history),
-                                 "--issue", str(ISSUE), "--out", str(output)],
+        packet_path = Path(self.temp.name) / "packet.json"
+        command = [sys.executable, str(SKILL / "scripts" / "newsletter.py"),
+                   "--candidates", str(path), "--history", str(self.history), "--issue", str(ISSUE)]
+        result = subprocess.run(command + ["--prepare-review", str(packet_path)],
+                                capture_output=True, text=True, check=False)
+        if result.returncode:
+            return result, output
+        judge_path = Path(self.temp.name) / "judge.json"
+        judge_path.write_text(json.dumps(fixture_judge(json.loads(packet_path.read_text()))), encoding="utf-8")
+        result = subprocess.run(command + ["--judge", str(judge_path), "--out", str(output)],
                                 capture_output=True, text=True, check=False)
         return result, output
 
@@ -280,6 +310,151 @@ class NewsletterTests(unittest.TestCase):
         self.assertNotIn("\\#", text)
         self.assertNotIn("https\\:", text)
         self.assertFalse(any(line.endswith("\\") for line in text.splitlines()))
+
+    def reviewed(self, items=None):
+        inputs = data(*(items if items is not None else complete_issue()))
+        packet = n.prepare_review(inputs, CATALOG, self.history, ISSUE)
+        return inputs, packet, fixture_judge(packet)
+
+    def test_cli_requires_judge_or_preparation_mode(self):
+        result = subprocess.run([sys.executable, str(SKILL / "scripts" / "newsletter.py"),
+                                 "--candidates", "unused.json", "--history", str(self.history),
+                                 "--issue", str(ISSUE), "--out", str(Path(self.temp.name) / "blocked")],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--prepare-review --judge", result.stderr)
+
+    def test_judge_can_replace_weak_pick_with_reviewed_reserve(self):
+        inputs, packet, judge = self.reviewed(complete_issue() + [candidate(4)])
+        row = next(r for r in judge["items"] if r["key"] == candidate()["key"])
+        row.update(verdict="drop", note="No concrete learning value.")
+        bundle = n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        report = self.report(bundle)
+        keys = [i["key"] for i in report["selected"]]
+        self.assertNotIn(candidate()["key"], keys)
+        self.assertIn(candidate(4)["key"], keys)
+        self.assertEqual(report["section_counts"]["engineering"], 3)
+        self.assertEqual(report["judge"]["review_pass"], 1)
+        promoted = next(i for i in report["selected"] if i["key"] == candidate(4)["key"])
+        self.assertFalse(promoted["carried_over"])
+
+    def test_final_report_retains_prejudge_exclusions(self):
+        (self.history / "2026-12-09.md").write_text(
+            "- [Earlier](https://blog.cloudflare.com/example-9/)\n")
+        inputs, packet, judge = self.reviewed(complete_issue() + [candidate(9), candidate(8, date="2026-01-01")])
+        self.assertEqual(len(packet["excluded"]), 2)
+        bundle = n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        self.assertEqual(len(self.report(bundle)["excluded"]), 2)
+
+    def test_judge_rejection_can_block_minimum(self):
+        inputs, packet, judge = self.reviewed()
+        next(r for r in judge["items"] if r["key"] == ai_candidate()["key"])["verdict"] = "drop"
+        with self.assertRaisesRegex(ValueError, "AI 2/3"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+
+    def test_judge_cannot_keep_low_quality_or_duplicate(self):
+        inputs, packet, judge = self.reviewed()
+        judge["items"][0]["scores"]["learning_value"] = 3
+        with self.assertRaisesRegex(ValueError, "quality threshold"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        judge["items"][0]["scores"]["learning_value"] = 4
+        judge["items"][0]["duplicate"] = True
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+
+    def test_changed_candidates_history_or_catalog_invalidates_review(self):
+        inputs, packet, judge = self.reviewed()
+        inputs["candidates"][0]["title"] = "A changed headline"
+        with self.assertRaisesRegex(ValueError, "stale"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        inputs, packet, judge = self.reviewed()
+        (self.history / "older.md").write_text("# A newly approved issue\n")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        inputs, packet, judge = self.reviewed()
+        changed_catalog = {**CATALOG, "version": 2}
+        with self.assertRaisesRegex(ValueError, "stale"):
+            n.finalize(inputs, changed_catalog, self.history, ISSUE, judge)
+
+    def test_judge_must_cover_every_candidate_once(self):
+        inputs, packet, judge = self.reviewed()
+        judge["items"].pop()
+        with self.assertRaisesRegex(ValueError, "every eligible"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        judge = fixture_judge(packet)
+        judge["items"][-1] = judge["items"][0]
+        with self.assertRaisesRegex(ValueError, "repeated identity"):
+            n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+
+    def test_final_title_and_hash_match_judge(self):
+        inputs, packet, judge = self.reviewed()
+        judge["items"][0]["title"] = "Specific technique approved by the reviewer"
+        bundle = n.finalize(inputs, CATALOG, self.history, ISSUE, judge)
+        text = bundle["newsletters/2026-12-16.md"]
+        self.assertIn(judge["items"][0]["title"], text)
+        self.assertEqual(self.report(bundle)["newsletter_sha256"], n.hashlib.sha256(text.encode()).hexdigest())
+
+    def test_failed_rerun_preserves_previous_draft(self):
+        result, output = self.run_cli(complete_issue(), "rerun")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        before = (output / "newsletters/2026-12-16.md").read_bytes()
+        result, output = self.run_cli([candidate(), ai_candidate()], "rerun")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((output / "newsletters/2026-12-16.md").read_bytes(), before)
+
+    def test_write_rejects_unrelated_files_different_issue_and_concurrent_run(self):
+        bundle = self.build(candidate())
+        folder = Path(self.temp.name) / "draft"
+        n.write_bundle(bundle, folder)
+        extra = folder / "keep.txt"
+        extra.write_text("Unrelated content")
+        with self.assertRaisesRegex(ValueError, "unrelated"):
+            n.write_bundle(bundle, folder)
+        self.assertEqual(extra.read_text(), "Unrelated content")
+        extra.unlink()
+        other = {k.replace("2026-12-16", "2026-12-17"): v for k, v in bundle.items()}
+        with self.assertRaisesRegex(ValueError, "different issue"):
+            n.write_bundle(other, folder)
+        lock = folder / ".tech-bytes.lock"
+        lock.write_text("Busy")
+        with self.assertRaises(FileExistsError):
+            n.write_bundle(bundle, folder)
+        self.assertTrue(lock.exists())
+
+    def test_write_error_restores_previous_files(self):
+        folder = Path(self.temp.name) / "draft"
+        first = self.build(candidate())
+        replacement = self.build(candidate(title="Replacement"))
+        n.write_bundle(first, folder)
+        original = n.atomic_text
+        calls = 0
+        def fail_second(path, contents):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("Simulated write failure")
+            original(path, contents)
+        with patch.object(n, "atomic_text", side_effect=fail_second), self.assertRaises(OSError):
+            n.write_bundle(replacement, folder)
+        for path, contents in first.items():
+            self.assertEqual((folder / path).read_text(encoding="utf-8"), contents)
+
+    def test_approved_issue_cannot_be_regenerated(self):
+        (self.history / "2026-12-16.md").write_text("# Approved issue\n")
+        with self.assertRaisesRegex(ValueError, "already approved"):
+            n.prepare_review(data(*complete_issue()), CATALOG, self.history, ISSUE)
+
+    def test_review_packet_cannot_overwrite_inputs(self):
+        path = Path(self.temp.name) / "candidates.json"
+        original = json.dumps(data(*complete_issue()))
+        path.write_text(original)
+        command = [sys.executable, str(SKILL / "scripts" / "newsletter.py"),
+                   "--candidates", str(path), "--history", str(self.history), "--issue", str(ISSUE),
+                   "--prepare-review", str(path)]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("must not overwrite", result.stderr)
+        self.assertEqual(path.read_text(), original)
 
 
 if __name__ == "__main__":
